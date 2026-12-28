@@ -7,6 +7,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build & Verify Release APK
@@ -71,4 +74,19 @@ jobs:
         with:
           name: iptv-lite-tv-release-apk
           path: app/build/outputs/apk/release/*.apk
+          retention-days: 90
           if-no-files-found: error
+
+      - name: Publish direct APK to GitHub Release (latest)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest "$APK_PATH" --clobber
+          else
+            gh release create latest "$APK_PATH" \
+              --title "IPTV Lite TV (Latest Build)" \
+              --notes "Automated minified Android TV release APK built from commit ${GITHUB_SHA}."
+          fi
