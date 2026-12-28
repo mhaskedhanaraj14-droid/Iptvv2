@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IPTV Lite TV</string>
+    <string name="btn_playlist_url">M3U URL</string>
+    <string name="btn_vol_down">Vol -</string>
+    <string name="btn_vol_up">Vol +</string>
+    <string name="btn_mute">Mute</string>
+    <string name="btn_unmute">Unmute</string>
+    <string name="btn_clear">Clear</string>
+    <string name="search_placeholder">Search channels…</string>
+    <string name="search_hint">Type channel name…</string>
+    <string name="empty_no_playlist">No playlist loaded.\nSelect "M3U URL" above to enter an M3U playlist link.</string>
+    <string name="empty_no_matches">No matching channels in this category.</string>
+    <string name="loading_playlist">Loading M3U playlist…</string>
+    <string name="controls_hint">OK/Space: Toggle/Play • ←/→: Category • +/-: Vol • M: Mute • Back: List/Exit</string>
+    <string name="dialog_title_playlist">M3U Playlist URL</string>
+    <string name="dialog_hint_playlist">https://example.com/playlist.m3u</string>
+    <string name="dialog_btn_load">Load &amp; Save</string>
+    <string name="dialog_btn_cancel">Cancel</string>
+    <string name="status_buffering">Buffering…</string>
+    <string name="status_retrying">Stream error — retrying (%1$d/%2$d)…</string>
+    <string name="status_failed">Stream unavailable. Press Enter to retry or choose another channel.</string>
+    <string name="marker_playing">▶</string>
+</resources>

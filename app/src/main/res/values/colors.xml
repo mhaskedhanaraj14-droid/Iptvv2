@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_black">#000000</color>
+    <color name="bg_overlay">#E80D1117</color>
+    <color name="bg_dialog">#F5121821</color>
+    <color name="bg_hud">#E60D1117</color>
+    <color name="bg_control">#1E2633</color>
+    <color name="bg_control_pressed">#0D47A1</color>
+    <color name="bg_focused">#1565C0</color>
+    <color name="bg_playing">#192738</color>
+    <color name="bg_input">#090D12</color>
+
+    <color name="stroke_subtle">#2D3848</color>
+    <color name="stroke_focus">#40C4FF</color>
+
+    <color name="text_primary">#F0F6FC</color>
+    <color name="text_secondary">#9AA6B5</color>
+    <color name="text_accent">#40C4FF</color>
+    <color name="text_error">#FF6B6B</color>
+</resources>
