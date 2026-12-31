@@ -13,7 +13,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 
 /**
- * Handles SharedPreferences persistence (M3U URL and last played channel)
+ * Handles SharedPreferences persistence (M3U/M3U8 URL and last played channel)
  * and streaming playlist download/caching with zero extra HTTP library overhead.
  */
 class PlaylistRepository(context: Context) {
@@ -26,6 +26,10 @@ class PlaylistRepository(context: Context) {
     var playlistUrl: String
         get() = prefs.getString(KEY_PLAYLIST_URL, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_PLAYLIST_URL, value.trim()).apply()
+
+    var isDirectStreamPlaylist: Boolean
+        get() = prefs.getBoolean(KEY_IS_DIRECT_STREAM, false)
+        set(value) = prefs.edit().putBoolean(KEY_IS_DIRECT_STREAM, value).apply()
 
     var lastChannelUrl: String
         get() = prefs.getString(KEY_LAST_CHANNEL_URL, "").orEmpty()
@@ -46,16 +50,36 @@ class PlaylistRepository(context: Context) {
 
     fun loadCachedPlaylist(): M3uParser.ParseResult? {
         if (!hasCachedPlaylist()) return null
-        return InputStreamReader(BufferedInputStream(FileInputStream(cacheFile), 8192), StandardCharsets.UTF_8).use {
+        val parsed = InputStreamReader(
+            BufferedInputStream(FileInputStream(cacheFile), 8192),
+            StandardCharsets.UTF_8
+        ).use {
             M3uParser.parse(it)
         }
+        if (isDirectStreamPlaylist && parsed.channels.size == 1) {
+            val ch = parsed.channels[0]
+            return M3uParser.ParseResult(
+                channels = listOf(ch.copy(forceHls = true)),
+                categories = parsed.categories,
+                isDirectStream = true
+            )
+        }
+        return parsed
     }
 
     @Throws(IOException::class)
     fun fetchAndSavePlaylist(rawUrl: String): M3uParser.ParseResult {
         val normalizedUrl = normalizeUrl(rawUrl)
         if (normalizedUrl.isEmpty()) {
-            throw IOException("Playlist URL is empty")
+            throw IOException("Playlist or stream URL is empty")
+        }
+
+        // Fast-path direct .m3u8 HLS URLs without treating segments as separate channels
+        if (M3uParser.isDirectM3u8Url(normalizedUrl)) {
+            writeDirectStreamCache(normalizedUrl)
+            isDirectStreamPlaylist = true
+            playlistUrl = normalizedUrl
+            return M3uParser.createDirectStreamResult(normalizedUrl)
         }
 
         downloadToTempFile(normalizedUrl)
@@ -64,10 +88,18 @@ class PlaylistRepository(context: Context) {
             InputStreamReader(
                 BufferedInputStream(FileInputStream(tempFile), 8192),
                 StandardCharsets.UTF_8
-            ).use { M3uParser.parse(it) }
+            ).use { M3uParser.parse(it, sourceUrl = normalizedUrl) }
         } catch (e: Exception) {
             tempFile.delete()
             throw IOException("Failed to parse M3U playlist: ${e.message}", e)
+        }
+
+        if (parsed.isDirectStream) {
+            tempFile.delete()
+            writeDirectStreamCache(normalizedUrl)
+            isDirectStreamPlaylist = true
+            playlistUrl = normalizedUrl
+            return parsed
         }
 
         if (parsed.channels.isEmpty()) {
@@ -83,8 +115,17 @@ class PlaylistRepository(context: Context) {
             tempFile.delete()
         }
 
+        isDirectStreamPlaylist = false
         playlistUrl = normalizedUrl
         return parsed
+    }
+
+    private fun writeDirectStreamCache(streamUrl: String) {
+        val content = "#EXTM3U\n#EXTINF:-1 group-title=\"${M3uParser.CATEGORY_DEFAULT}\",${M3uParser.DIRECT_STREAM_NAME}\n$streamUrl\n"
+        BufferedOutputStream(FileOutputStream(cacheFile, false), 1024).use { output ->
+            output.write(content.toByteArray(StandardCharsets.UTF_8))
+            output.flush()
+        }
     }
 
     private fun downloadToTempFile(startUrl: String) {
@@ -160,6 +201,7 @@ class PlaylistRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "iptv_lite_prefs"
         private const val KEY_PLAYLIST_URL = "playlist_url"
+        private const val KEY_IS_DIRECT_STREAM = "is_direct_stream"
         private const val KEY_LAST_CHANNEL_URL = "last_channel_url"
         private const val KEY_LAST_CHANNEL_NAME = "last_channel_name"
         private const val CACHE_FILE_NAME = "playlist.m3u"

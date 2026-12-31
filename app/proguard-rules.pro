@@ -1,7 +1,11 @@
-# Keep Media3 reflection-instantiated MediaSource factories and extractors
--keep class androidx.media3.exoplayer.hls.HlsMediaSource$Factory {
-    public <init>(androidx.media3.datasource.DataSource$Factory);
-}
+# Keep Media3 reflection-instantiated MediaSource factories and HLS/DASH classes
+-keep class androidx.media3.exoplayer.hls.HlsMediaSource$Factory { *; }
+-keep class androidx.media3.exoplayer.hls.HlsMediaSource { *; }
+-keep class androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory { *; }
+-keep class androidx.media3.exoplayer.hls.HlsExtractorFactory { *; }
+-keep class androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory { *; }
+-keep class androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory { *; }
+
 -keep class androidx.media3.exoplayer.dash.DashMediaSource$Factory {
     public <init>(androidx.media3.datasource.DataSource$Factory);
 }

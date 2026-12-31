@@ -6,19 +6,44 @@ import java.io.Reader
 /**
  * Zero-regex, streaming M3U/M3U8 parser designed for low-RAM Android TV devices.
  * Reads line-by-line without loading the full playlist string into memory,
- * skips unused attributes like tvg-logo, and interns repeated category names.
+ * skips unused attributes like tvg-logo, interns repeated category names,
+ * and distinguishes multi-channel M3U playlists from direct HLS (.m3u8) manifests.
  */
 object M3uParser {
 
     const val CATEGORY_ALL = "All"
     const val CATEGORY_DEFAULT = "General"
+    const val DIRECT_STREAM_NAME = "Direct Stream"
 
     data class ParseResult(
         val channels: List<Channel>,
-        val categories: List<String>
+        val categories: List<String>,
+        val isDirectStream: Boolean = false
     )
 
-    fun parse(reader: Reader): ParseResult {
+    fun isDirectM3u8Url(rawUrl: String): Boolean {
+        val pathPart = rawUrl.trim()
+            .substringBefore('?')
+            .substringBefore('#')
+            .trimEnd('/')
+        return pathPart.endsWith(".m3u8", ignoreCase = true)
+    }
+
+    fun createDirectStreamResult(streamUrl: String): ParseResult {
+        val channel = Channel(
+            name = DIRECT_STREAM_NAME,
+            url = streamUrl,
+            group = CATEGORY_DEFAULT,
+            forceHls = true
+        )
+        return ParseResult(
+            channels = listOf(channel),
+            categories = listOf(CATEGORY_ALL, CATEGORY_DEFAULT),
+            isDirectStream = true
+        )
+    }
+
+    fun parse(reader: Reader, sourceUrl: String? = null): ParseResult {
         val buffered = reader as? BufferedReader ?: BufferedReader(reader, 8192)
         val channels = ArrayList<Channel>(128)
         val categorySet = LinkedHashSet<String>()
@@ -31,6 +56,9 @@ object M3uParser {
         var pendingGroup: String? = null
         var isFirstLine = true
         var channelCounter = 0
+        var sawHlsMasterTag = false
+        var sawHlsTargetDuration = false
+        var sawNamedChannelExtInf = false
 
         buffered.forEachLine { rawLine ->
             var line = rawLine.trim()
@@ -44,18 +72,36 @@ object M3uParser {
             if (line.isEmpty()) return@forEachLine
 
             if (line.startsWith("#")) {
-                if (line.startsWith("#EXTINF", ignoreCase = true)) {
-                    val info = parseExtInf(line)
-                    pendingName = info.first
-                    pendingGroup = info.second
-                } else if (line.startsWith("#EXTGRP:", ignoreCase = true)) {
-                    if (pendingGroup.isNullOrEmpty()) {
-                        val grp = line.substring(8).trim()
-                        if (grp.isNotEmpty()) {
-                            pendingGroup = grp
+                when {
+                    line.startsWith("#EXT-X-STREAM-INF", ignoreCase = true) -> {
+                        sawHlsMasterTag = true
+                    }
+                    line.startsWith("#EXT-X-TARGETDURATION", ignoreCase = true) -> {
+                        sawHlsTargetDuration = true
+                    }
+                    line.startsWith("#EXTINF", ignoreCase = true) -> {
+                        val info = parseExtInf(line)
+                        pendingName = info.first
+                        pendingGroup = info.second
+                        if (!info.first.isNullOrEmpty()) {
+                            sawNamedChannelExtInf = true
+                        }
+                    }
+                    line.startsWith("#EXTGRP:", ignoreCase = true) -> {
+                        if (pendingGroup.isNullOrEmpty()) {
+                            val grp = line.substring(8).trim()
+                            if (grp.isNotEmpty()) {
+                                pendingGroup = grp
+                            }
                         }
                     }
                 }
+                return@forEachLine
+            }
+
+            // If we already know this response is a direct HLS manifest without channel entries,
+            // no need to allocate Channel objects for individual TS segments or variant streams.
+            if ((sawHlsMasterTag || sawHlsTargetDuration) && !sawNamedChannelExtInf) {
                 return@forEachLine
             }
 
@@ -90,9 +136,22 @@ object M3uParser {
             pendingGroup = null
         }
 
+        if ((sawHlsMasterTag || sawHlsTargetDuration) && !sawNamedChannelExtInf) {
+            return if (!sourceUrl.isNullOrBlank()) {
+                createDirectStreamResult(sourceUrl)
+            } else {
+                ParseResult(
+                    channels = emptyList(),
+                    categories = listOf(CATEGORY_ALL),
+                    isDirectStream = true
+                )
+            }
+        }
+
         return ParseResult(
             channels = channels,
-            categories = ArrayList(categorySet)
+            categories = ArrayList(categorySet),
+            isDirectStream = false
         )
     }
 

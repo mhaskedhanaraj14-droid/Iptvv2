@@ -7,5 +7,6 @@ package com.iptv.lite.data
 data class Channel(
     val name: String,
     val url: String,
-    val group: String
+    val group: String,
+    val forceHls: Boolean = false
 )

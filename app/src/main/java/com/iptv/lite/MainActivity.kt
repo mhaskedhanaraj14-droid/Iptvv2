@@ -286,7 +286,8 @@ class MainActivity : Activity() {
                 val saved = Channel(
                     name = lastName.ifEmpty { "Last Channel" },
                     url = lastUrl,
-                    group = M3uParser.CATEGORY_DEFAULT
+                    group = M3uParser.CATEGORY_DEFAULT,
+                    forceHls = repository.isDirectStreamPlaylist || M3uParser.isDirectM3u8Url(lastUrl)
                 )
                 currentChannel = saved
                 playChannel(saved, resetRetry = true, hideOverlayAfterSelect = true)
@@ -341,7 +342,8 @@ class MainActivity : Activity() {
                 val fallback = Channel(
                     name = repository.lastChannelName.ifEmpty { "Last Channel" },
                     url = lastUrl,
-                    group = M3uParser.CATEGORY_DEFAULT
+                    group = M3uParser.CATEGORY_DEFAULT,
+                    forceHls = repository.isDirectStreamPlaylist || M3uParser.isDirectM3u8Url(lastUrl)
                 )
                 playChannel(fallback, resetRetry = true, hideOverlayAfterSelect = true)
                 return
@@ -442,7 +444,7 @@ class MainActivity : Activity() {
                     error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
                 ) {
                     val ch = currentChannel
-                    if (ch != null && !ch.url.contains(".m3u8", ignoreCase = true)) {
+                    if (ch != null && !ch.forceHls && !M3uParser.isDirectM3u8Url(ch.url) && !ch.url.contains(".m3u8", ignoreCase = true)) {
                         forceHlsFallback = true
                         prepareAndPlayStream(ch)
                         return
@@ -510,7 +512,10 @@ class MainActivity : Activity() {
         val mediaItemBuilder = MediaItem.Builder().setUri(channel.url)
         val lower = channel.url.lowercase()
         when {
-            forceHlsFallback || lower.contains(".m3u8") -> {
+            forceHlsFallback ||
+                channel.forceHls ||
+                M3uParser.isDirectM3u8Url(channel.url) ||
+                lower.contains(".m3u8") -> {
                 mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
             }
             lower.contains(".mpd") -> {
@@ -844,11 +849,15 @@ class MainActivity : Activity() {
                         searchInput.setText("")
                         updateSearchToggleText()
                         onPlaylistLoaded(parsed, autoPlaySaved = false)
-                        if (allChannels.isNotEmpty() && currentChannel == null) {
-                            playChannel(allChannels[0], resetRetry = true, hideOverlayAfterSelect = false)
+                        if (parsed.isDirectStream && allChannels.isNotEmpty()) {
+                            playChannel(allChannels[0], resetRetry = true, hideOverlayAfterSelect = true)
+                        } else {
+                            if (allChannels.isNotEmpty() && currentChannel == null) {
+                                playChannel(allChannels[0], resetRetry = true, hideOverlayAfterSelect = false)
+                            }
+                            focusPreferredOverlayControl()
+                            showNowPlayingBanner("Loaded ${parsed.channels.size} channels")
                         }
-                        focusPreferredOverlayControl()
-                        showNowPlayingBanner("Loaded ${parsed.channels.size} channels")
                     }.onFailure { err ->
                         btnLoad.isEnabled = true
                         btnCancel.isEnabled = true

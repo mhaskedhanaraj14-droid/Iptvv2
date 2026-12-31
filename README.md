@@ -5,6 +5,7 @@ An ultra-lightweight, text-only Android TV M3U IPTV player built in Kotlin with 
 ## Features
 
 - **Text-Only, Zero-Image UI**: No channel logos, thumbnails, or video previews are loaded or cached, keeping RAM and APK size minimal.
+- **M3U Playlists & Direct `.m3u8` HLS Streams**: Smart URL and manifest detection supports multi-channel `.m3u` playlists (`.m3u8`, `.ts`, `.mpd`, `.mp4` channels) as well as direct `.m3u8` / HLS links (played immediately and added as `Direct Stream`).
 - **Fast Overlay Channel List**: High-contrast, D-Pad and keyboard-focused `RecyclerView` overlaid on the left side of the video surface.
 - **Low-RAM Optimizations**:
   - Zero-regex streaming M3U/M3U8 parser (`BufferedReader` line-by-line) with interned category strings.

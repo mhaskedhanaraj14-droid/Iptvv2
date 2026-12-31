@@ -1,6 +1,7 @@
 package com.iptv.lite.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,7 @@ class M3uParserTest {
         """.trimIndent()
 
         val result = M3uParser.parse(StringReader(m3u))
+        assertFalse(result.isDirectStream)
         assertEquals(2, result.channels.size)
         assertEquals(listOf("All", "News", "Sports"), result.categories)
 
@@ -44,6 +46,7 @@ class M3uParserTest {
             "http://live.example.com/nogroup\r\n"
 
         val result = M3uParser.parse(StringReader(m3u))
+        assertFalse(result.isDirectStream)
         assertEquals(3, result.channels.size)
         assertEquals(listOf("All", "Movies, Action", "Docs", "General"), result.categories)
 
@@ -70,6 +73,7 @@ class M3uParserTest {
         """.trimIndent()
 
         val result = M3uParser.parse(StringReader(m3u))
+        assertFalse(result.isDirectStream)
         assertEquals(2, result.channels.size)
         assertSame(result.channels[0].group, result.channels[1].group)
     }
@@ -82,8 +86,60 @@ class M3uParserTest {
         """.trimIndent()
 
         val result = M3uParser.parse(StringReader(m3u))
+        assertFalse(result.isDirectStream)
         assertEquals(2, result.channels.size)
         assertTrue(result.channels[0].name.isNotEmpty())
         assertEquals("General", result.channels[0].group)
+    }
+
+    @Test
+    fun detectsDirectM3u8UrlsWithOrWithoutQueryString() {
+        assertTrue(M3uParser.isDirectM3u8Url("https://cdn.example.com/live/stream.m3u8"))
+        assertTrue(M3uParser.isDirectM3u8Url("https://cdn.example.com/live/STREAM.M3U8?token=abc&hd=1"))
+        assertTrue(M3uParser.isDirectM3u8Url("http://cdn.example.com/index.m3u8#frag"))
+        assertFalse(M3uParser.isDirectM3u8Url("https://cdn.example.com/playlist.m3u"))
+        assertFalse(M3uParser.isDirectM3u8Url("https://cdn.example.com/get.php?type=m3u8_plus"))
+    }
+
+    @Test
+    fun detectsHlsMasterManifestAsDirectStream() {
+        val hlsMaster = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720
+            https://cdn.example.com/720p/index.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080
+            https://cdn.example.com/1080p/index.m3u8
+        """.trimIndent()
+
+        val sourceUrl = "https://cdn.example.com/live/master"
+        val result = M3uParser.parse(StringReader(hlsMaster), sourceUrl = sourceUrl)
+        assertTrue(result.isDirectStream)
+        assertEquals(1, result.channels.size)
+        assertEquals(M3uParser.DIRECT_STREAM_NAME, result.channels[0].name)
+        assertEquals(sourceUrl, result.channels[0].url)
+        assertTrue(result.channels[0].forceHls)
+    }
+
+    @Test
+    fun detectsHlsMediaPlaylistWithTargetDurationAsDirectStream() {
+        val hlsMedia = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:6
+            #EXT-X-MEDIA-SEQUENCE:100
+            #EXTINF:6.000,
+            https://cdn.example.com/seg_100.ts
+            #EXTINF:6.000,
+            https://cdn.example.com/seg_101.ts
+        """.trimIndent()
+
+        val sourceUrl = "https://cdn.example.com/live/stream"
+        val result = M3uParser.parse(StringReader(hlsMedia), sourceUrl = sourceUrl)
+        assertTrue(result.isDirectStream)
+        assertEquals(1, result.channels.size)
+        assertEquals(M3uParser.DIRECT_STREAM_NAME, result.channels[0].name)
+        assertEquals(sourceUrl, result.channels[0].url)
+        assertTrue(result.channels[0].forceHls)
     }
 }
